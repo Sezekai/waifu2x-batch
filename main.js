@@ -5,7 +5,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const { Store } = require('./lib/store');
-const { listImages, pngSize, imageSize, copyTree } = require('./lib/fsutil');
+const { IMAGE_EXT, listImages, pngSize, imageSize, copyTree } = require('./lib/fsutil');
 const gpu = require('./lib/gpu');
 const sets = require('./lib/sets');
 const { runJob } = require('./lib/runner');
@@ -158,6 +158,7 @@ function createWindow() {
     title: 'Waifu2x Batch',
     titleBarStyle: 'hidden',
     titleBarOverlay: titleBarColors(look),
+    icon: path.join(__dirname, 'renderer', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -167,6 +168,9 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   win.webContents.on('before-input-event', windowShortcuts);
+  // A file dropped outside the drop area must never replace the app with that file.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.on('enter-full-screen', () => send('window:state', { fullScreen: true }));
   win.on('leave-full-screen', () => send('window:state', { fullScreen: false }));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -433,8 +437,11 @@ function registerIpc() {
 
   // Lists every image in the given folders. Upscaled versions, finished sets and the "Upscaled Images"
   // folders are left out. Reports progress, since reading thousands of image headers takes a moment.
-  ipcMain.handle('files:scan', async (_e, folders, recursive) => {
+  // picks: { folder: [file, …] } for folders added by dropping some of their files. Only those files
+  // are listed for such a folder (never its other files or subfolders).
+  ipcMain.handle('files:scan', async (_e, folders, recursive, picks) => {
     const roots = (Array.isArray(folders) ? folders : [folders]).filter(Boolean);
+    const picked = picks && typeof picks === 'object' ? picks : {};
     const bySrc = store.bySource();
     const outs = store.outputSet();
     const resolved = store.resolvedSet();
@@ -453,6 +460,16 @@ function registerIpc() {
         if (!fs.statSync(root).isDirectory()) throw new Error('not a folder');
       } catch (e) {
         errors.push({ root, message: e.code === 'ENOENT' ? 'Folder not found (moved, renamed, or the drive is not connected)' : e.message });
+        continue;
+      }
+      const only = Array.isArray(picked[root]) ? picked[root] : null;
+      if (only) {
+        for (const p of only) {
+          if (seen.has(p) || outs.has(p) || resolved.has(p)) continue;
+          if (!fs.existsSync(p) && !(bySrc.get(p) || []).length) continue;
+          seen.add(p);
+          todo.push([p, root]);
+        }
         continue;
       }
       for (const p of listImages(root, !!recursive)) {
@@ -476,6 +493,27 @@ function registerIpc() {
     }
     send('task:progress', { task: 'scan', label: 'Reading image sizes', done: todo.length, total: todo.length, unit: 'images', state: 'done' });
     return { items, errors };
+  });
+
+  // Things dragged in from File Explorer: which are folders, which are images, and what can't be used.
+  ipcMain.handle('paths:classify', (_e, paths) => {
+    const outs = store.outputSet();
+    const res = { folders: [], files: [], skipped: [] };
+    for (const p of Array.isArray(paths) ? paths : []) {
+      if (typeof p !== 'string' || !p) continue;
+      let st;
+      try {
+        st = fs.statSync(p);
+      } catch (_) {
+        res.skipped.push({ path: p, why: 'not found' });
+        continue;
+      }
+      if (st.isDirectory()) res.folders.push(p);
+      else if (!IMAGE_EXT.has(path.extname(p).toLowerCase())) res.skipped.push({ path: p, why: 'not an image' });
+      else if (outs.has(p)) res.skipped.push({ path: p, why: 'an upscaled version' });
+      else res.files.push(p);
+    }
+    return res;
   });
 
   // Fresh entries for a few images, after an upscale or a keep / delete. null = the set is gone.

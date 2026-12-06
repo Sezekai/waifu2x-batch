@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const on = (channel, cb) => {
   const handler = (_e, payload) => cb(payload);
@@ -10,7 +10,16 @@ const on = (channel, cb) => {
 contextBridge.exposeInMainWorld('api', {
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   appInfo: () => ipcRenderer.invoke('app:info'),
-  scan: (folders, recursive) => ipcRenderer.invoke('files:scan', folders, recursive),
+  scan: (folders, recursive, picks) => ipcRenderer.invoke('files:scan', folders, recursive, picks),
+  // Drag and drop: a dropped File's real path (Electron 32+ no longer puts it on File.path).
+  pathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || '';
+    } catch (_) {
+      return '';
+    }
+  },
+  classifyPaths: (paths) => ipcRenderer.invoke('paths:classify', paths),
   listVariants: (source) => ipcRenderer.invoke('variants:list', source),
   removeVariant: (id) => ipcRenderer.invoke('variants:remove', id),
   startJob: (items, settings, label) => ipcRenderer.invoke('job:start', items, settings, label),

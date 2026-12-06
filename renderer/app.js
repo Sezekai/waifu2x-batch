@@ -19,7 +19,7 @@
   };
 
   const ICONS = {
-    logo: '<rect x="3" y="11" width="9" height="9" rx="1.6"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h9A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H16"/>',
+    logo: '<path fill="currentColor" stroke="none" d="M14.4 2Q15.6 8.4 22 9.6Q15.6 10.8 14.4 17.2Q13.2 10.8 6.8 9.6Q13.2 8.4 14.4 2Z"/><path fill="currentColor" stroke="none" d="M5.62 13.73L7.18 13.73L7.18 15.28L8.73 15.28L8.73 16.83L10.28 16.83L10.28 18.38L8.73 18.38L8.73 19.93L7.18 19.93L7.18 21.48L5.62 21.48L5.62 19.93L4.08 19.93L4.08 18.38L2.53 18.38L2.53 16.83L4.08 16.83L4.08 15.28L5.62 15.28Z"/>',
     batch: '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
     compare: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     engine: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
@@ -52,6 +52,8 @@
     font: '<path d="M5 19 11 5h2l6 14M8 14h8"/>',
     chev: '<path d="m6 9 6 6 6-6"/>',
     chevr: '<path d="m9 6 6 6-6 6"/>',
+    files: '<path d="M14 3H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M3 8v11a2 2 0 0 0 2 2h9"/>',
+    drop: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
     chevl: '<path d="m15 6-6 6 6 6"/>',
     list: '<path d="M9 6h11M9 12h11M9 18h11"/><rect x="3.5" y="4.5" width="3" height="3" rx=".6"/><rect x="3.5" y="10.5" width="3" height="3" rx=".6"/><rect x="3.5" y="16.5" width="3" height="3" rx=".6"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.4"/><rect x="13" y="4" width="7" height="7" rx="1.4"/><rect x="4" y="13" width="7" height="7" rx="1.4"/><rect x="13" y="13" width="7" height="7" rx="1.4"/>',
@@ -335,6 +337,8 @@
   const st = {
     folders: store.get('w2x-folders', legacyFolder ? [legacyFolder] : []),
     recursive: !!store.get('w2x-recursive', false),
+    // Folders added by dropping some of their images: folder -> [those images]. Only they are listed.
+    picks: store.get('w2x-picks', {}),
     items: [],
     byPath: new Map(),
     rows: [],
@@ -497,7 +501,7 @@
   /* ---------- folders ---------- */
   function sepOf(p) { return String(p).includes('\\') ? '\\' : '/'; }
   function buildTree() {
-    const roots = st.folders.map((r) => ({ path: r, name: trimSep(r).split(SEP_RE).pop() || r, own: 0, total: 0, kids: new Map(), root: true }));
+    const roots = st.folders.map((r) => ({ path: r, name: trimSep(r).split(SEP_RE).pop() || r, own: 0, total: 0, kids: new Map(), root: true, picked: !!st.picks[r] }));
     const byRoot = new Map(roots.map((n) => [n.path, n]));
     for (const it of st.items) {
       const r = byRoot.get(it.root);
@@ -524,7 +528,7 @@
     const err = n.root && (st.scanErrors || []).find((e) => e.root === n.path);
     let h = `<div class="tn${on ? ' on' : ''}${err ? ' bad' : ''}" data-dir="${esc(n.path)}" style="--d:${depth}" role="treeitem" aria-selected="${on}" title="${esc(err ? `${n.path}\n${err.message}` : n.path)}">
       ${kids.length ? `<button class="tw${open ? ' open' : ''}" data-tw="${esc(n.path)}" aria-label="${open ? 'Collapse' : 'Expand'}">${svg('chevr')}</button>` : '<span class="tw"></span>'}
-      ${svg(err ? 'alert' : 'folder')}<span class="nm">${esc(n.name)}</span><span class="n">${err ? 'missing' : n.total}</span>
+      ${svg(err ? 'alert' : n.picked ? 'files' : 'folder')}<span class="nm">${esc(n.name)}</span>${n.picked ? '<span class="tag pk" title="Only the images you dropped from this folder. Drop the folder itself to add all of it.">picked</span>' : ''}<span class="n">${err ? 'missing' : n.total}</span>
       ${n.root ? `<button class="rmf" data-rmroot="${esc(n.path)}" title="Take this folder off the list (nothing is deleted)" aria-label="Remove folder">${svg('x')}</button>` : ''}</div>`;
     if (open) h += kids.map((k) => treeHtml(k, depth + 1)).join('');
     return h;
@@ -532,20 +536,119 @@
   function renderFolders() {
     const n = st.folders.length;
     const f = $('#b-fsum');
-    f.innerHTML = n ? `<b>${n} folder${n === 1 ? '' : 's'}</b><span class="faint">&nbsp;·&nbsp;${esc(st.folders.join(' · '))}</span>` : '<span class="ph">Add a folder of images</span>';
+    const label = (r) => (st.picks[r] ? `${r} (${st.picks[r].length} picked)` : r);
+    f.innerHTML = n ? `<b>${n} folder${n === 1 ? '' : 's'}</b><span class="faint">&nbsp;·&nbsp;${esc(st.folders.map(label).join(' · '))}</span>` : '<span class="ph">Add a folder of images, or drop folders and images here</span>';
     f.title = n ? st.folders.join('\n') : 'Add a folder';
     $('#b-tree').innerHTML = n
       ? `<div class="tn all${!st.dir ? ' on' : ''}" data-dir="" role="treeitem"><span class="tw"></span>${svg('stack')}<span class="nm">All folders</span><span class="n">${st.items.length}</span></div>` + buildTree().map((r) => treeHtml(r, 0)).join('')
       : '';
   }
+  const samePath = (a, b) => trimSep(a).toLowerCase() === trimSep(b).toLowerCase();
+  const isUnder = (p, root) => { const r = trimSep(root).toLowerCase(); const q = trimSep(p).toLowerCase(); return q.startsWith(r + '\\') || q.startsWith(r + '/'); };
+  const rootOf = (p) => st.folders.find((r) => samePath(r, p));
+  const dirOf = (p) => p.replace(/[\\/][^\\/]*$/, '');
+  const saveFolders = () => { store.set('w2x-folders', st.folders); store.set('w2x-picks', st.picks); };
+  // A whole (not picked) folder in the list that already shows this folder's images.
+  const coveredBy = (dir) => st.folders.find((r) => !st.picks[r] && (samePath(r, dir) || (st.recursive && isUnder(dir, r))));
+
+  // Adds whole folders. A folder that was only "picked" becomes whole.
+  function addWholeFolders(folders) {
+    const out = { added: 0, widened: 0, already: [] };
+    for (const f of folders) {
+      const known = rootOf(f);
+      if (known && st.picks[known]) { delete st.picks[known]; out.widened++; continue; }
+      const cover = coveredBy(f);
+      if (cover) { out.already.push(f); continue; }
+      st.folders.push(f);
+      out.added++;
+    }
+    return out;
+  }
   async function addFolder() {
     const f = await api.pickFolder();
     if (!f) return;
-    if (st.folders.some((x) => x.toLowerCase() === f.toLowerCase())) { toast('That folder is already in the list.', 'info'); return; }
-    st.folders.push(f);
-    store.set('w2x-folders', st.folders);
+    const r = addWholeFolders([f]);
+    if (r.already.length) { toast('That folder is already in the list.', 'info'); return; }
+    saveFolders();
     await loadFolders();
+    if (r.widened) toast('The whole folder is in the list now, not just the images you dropped.', 'ok');
   }
+
+  // Drag and drop from File Explorer. Folders are added whole. Images add their folder with just
+  // those images (unless the whole folder is already in the list), and are ticked, ready to upscale.
+  async function addPaths(paths) {
+    paths = [...new Set(paths.filter(Boolean))];
+    if (!paths.length) { toast("Couldn't read what was dropped. Drop files or folders from File Explorer.", 'err'); return; }
+    let c;
+    try { c = await api.classifyPaths(paths); } catch (e) { toast(e.message, 'err'); return; }
+    const r = addWholeFolders(c.folders);
+    const byDir = new Map();
+    for (const f of c.files) {
+      const d = dirOf(f);
+      if (!byDir.has(d)) byDir.set(d, []);
+      byDir.get(d).push(f);
+    }
+    let newPicks = 0;
+    for (const [d, files] of byDir) {
+      if (coveredBy(d)) continue; // already listed with its whole folder
+      const root = rootOf(d) || d;
+      if (!rootOf(d)) st.folders.push(d);
+      const have = st.picks[root] || [];
+      const add = files.filter((f) => !have.some((h) => samePath(h, f)));
+      st.picks[root] = [...have, ...add];
+      newPicks += add.length;
+    }
+    saveFolders();
+    go('batch');
+    await loadFolders();
+    for (const f of c.files) { const it = st.items.find((i) => samePath(i.path, f)); if (it) st.ticked.add(it.path); }
+    if (c.files.length) st.anchor = null;
+    if (c.folders.length === 1 && !c.files.length) { const only = st.folders.find((x) => samePath(x, c.folders[0])) || c.folders[0]; st.dir = only; }
+    else if (!c.folders.length && byDir.size === 1) { const it = st.items.find((i) => samePath(i.path, c.files[0])); if (it) st.dir = it.dir; }
+    renderBatch();
+    renderCompareList();
+    const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const listedBefore = c.files.length - newPicks;
+    const parts = [];
+    if (r.added) parts.push(`Added ${plural(r.added, 'folder')}.`);
+    if (r.widened) parts.push(`${plural(r.widened, 'folder')} now ${r.widened === 1 ? 'shows' : 'show'} all ${r.widened === 1 ? 'its' : 'their'} images, not just the ones you dropped.`);
+    if (newPicks) parts.push(`Added ${plural(newPicks, 'image')}, ticked.`);
+    if (listedBefore > 0) parts.push(`Ticked ${plural(listedBefore, 'image')} already in the list.`);
+    if (r.already.length) parts.push(`${plural(r.already.length, 'folder')} already in the list.`);
+    if (c.skipped.length) parts.push(`Skipped ${c.skipped.length}: ${c.skipped.slice(0, 3).map((x) => `${baseName(x.path)} (${x.why})`).join(', ')}${c.skipped.length > 3 ? '…' : ''}.`);
+    const good = r.added || r.widened || c.files.length;
+    toast(parts.join(' ') || 'Nothing to add.', good ? 'ok' : 'info', 7000);
+    for (const x of c.skipped) log(`Not added: ${x.path} (${x.why})`);
+  }
+  window.__w2xAddPaths = addPaths; // used by the scripted startup check
+
+  // The drop area covers the whole window while something is dragged over it.
+  let dragDepth = 0;
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || dialogOpen) return;
+    e.preventDefault();
+    dragDepth++;
+    $('#dropzone').hidden = false;
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = dialogOpen ? 'none' : 'copy';
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) $('#dropzone').hidden = true;
+  });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    $('#dropzone').hidden = true;
+    if (dialogOpen) return;
+    addPaths([...e.dataTransfer.files].map((f) => api.pathForFile(f)));
+  });
   $('#b-add').onclick = addFolder;
   $('#b-fsum').onclick = addFolder;
   $('#b-recursive').onchange = (e) => { st.recursive = e.target.checked; store.set('w2x-recursive', st.recursive); loadFolders(); };
@@ -564,7 +667,8 @@
       e.stopPropagation();
       const p = rm.dataset.rmroot;
       st.folders = st.folders.filter((x) => x !== p);
-      store.set('w2x-folders', st.folders);
+      delete st.picks[p];
+      saveFolders();
       if (st.dir && (st.dir === p || inDir({ dir: st.dir }, p))) st.dir = null;
       toast(`Took ${trimSep(p).split(SEP_RE).pop()} off the list. Nothing was deleted.`, 'ok');
       loadFolders();
@@ -582,7 +686,8 @@
       st.items = []; st.byPath = new Map(); st.scanErrors = [];
     } else {
       try {
-        const r = await api.scan(st.folders, st.recursive);
+        for (const k of Object.keys(st.picks)) if (!st.folders.includes(k)) delete st.picks[k];
+        const r = await api.scan(st.folders, st.recursive, st.picks);
         st.items = r.items;
         st.scanErrors = r.errors || [];
       } catch (e) {
@@ -654,7 +759,7 @@
     renderRunButton();
     renderGpuBanner();
     const empty = $('#b-empty');
-    if (!st.folders.length) empty.innerHTML = `${svg('folder')}<div>Add a folder of images to upscale. You can add as many folders as you like.</div><button class="btn primary" id="b-empty-add">${svg('plus')}Add folder</button>`;
+    if (!st.folders.length) empty.innerHTML = `${svg('folder')}<div>Add a folder of images to upscale, or drag folders and images here from File Explorer.<br><span class="faint">A dropped folder is added whole; dropped images add just those images.</span></div><button class="btn primary" id="b-empty-add">${svg('plus')}Add folder</button>`;
     else if (!st.items.length) empty.innerHTML = `${svg('image')}<div>No images in ${st.folders.length === 1 ? 'this folder' : 'these folders'}${st.recursive ? ' or their subfolders' : ''}.<br><span class="faint">PNG, JPG, WebP and BMP files are listed.${st.recursive ? '' : ' Tick Include subfolders to look deeper.'}</span></div>`;
     else if (!rows.length) empty.innerHTML = `${svg('check')}<div>${st.filter === 'done' ? 'Nothing here is done yet.' : 'Everything here is done.'}</div>`;
     else empty.innerHTML = '';

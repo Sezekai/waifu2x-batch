@@ -12,6 +12,11 @@ Defaults match waifu2x.net: Artwork, Noise Reduction Medium, 2x.
 
 ## Batch
 
+- **Drag and drop:** drag folders and images from File Explorer onto the window.
+  - **A dropped folder** is added whole.
+  - **Dropped images** add their folder with just those images, marked "picked" in the folder list, and they're ticked, ready to upscale. Dropping more images from the same folder adds them too, and dropping the folder itself turns it into the whole folder.
+  - **Images already in the list** (their whole folder is there) are just ticked.
+  - **Anything else** (other files, upscaled versions) is skipped, and the message says why.
 - **Folders:** add as many as you like with **Add folder…**. The tree on the left lists them with their subfolders; click one to show only that folder (and what's under it). Ticks stay when you switch. × takes a folder off the list without touching it.
 - **Views:** List, Grid and Gallery. The slider (or Ctrl + mouse wheel) makes thumbnails bigger or smaller in List and Grid. In List, hovering a thumbnail or file name shows a larger preview (turn it off, or change its size, under the options button ⚙).
 - **Sorting:** click any column header (click again to reverse), or use the Sort drop-down and the arrow button.
