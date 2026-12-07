@@ -90,8 +90,8 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; cursor: pointer; 
 /* ---------- shell ---------- */
 #app { display: grid; grid-template-columns: 64px 1fr; flex: 1; min-height: 0; }
 .rail { background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 4px; }
-.rail .logo { width: 34px; height: 34px; border-radius: max(6px, var(--rp)); display: grid; place-items: center; margin-bottom: 10px; background: var(--grad); color: var(--on-acc); }
-.rail .logo .ic { width: 22px; height: 22px; }
+.rail .logo { width: 34px; height: 34px; display: grid; place-items: center; margin-bottom: 10px; }
+.rail .logo .ic { width: 32px; height: 32px; }
 .rb { width: 54px; padding: 7px 0 5px; border-radius: max(6px, var(--rp)); display: flex; flex-direction: column; align-items: center; gap: 3px;
   color: var(--sec); font-size: 11px; border: 0; background: transparent; cursor: pointer; position: relative; }
 .rb .ic { width: 19px; height: 19px; }

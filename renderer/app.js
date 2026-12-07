@@ -19,7 +19,7 @@
   };
 
   const ICONS = {
-    logo: '<path fill="currentColor" stroke="none" d="M14.4 2Q15.6 8.4 22 9.6Q15.6 10.8 14.4 17.2Q13.2 10.8 6.8 9.6Q13.2 8.4 14.4 2Z"/><path fill="currentColor" stroke="none" d="M5.62 13.73L7.18 13.73L7.18 15.28L8.73 15.28L8.73 16.83L10.28 16.83L10.28 18.38L8.73 18.38L8.73 19.93L7.18 19.93L7.18 21.48L5.62 21.48L5.62 19.93L4.08 19.93L4.08 18.38L2.53 18.38L2.53 16.83L4.08 16.83L4.08 15.28L5.62 15.28Z"/>',
+    logo: '<defs><linearGradient id="w2x-logo-g" gradientUnits="userSpaceOnUse" x1="2.5" y1="12" x2="21.5" y2="12"><stop offset="0" style="stop-color:var(--acc)"/><stop offset="1" style="stop-color:var(--acc2)"/></linearGradient></defs><path fill="url(#w2x-logo-g)" stroke="none" d="M10.52 3.08h1.22v1.22h-1.22zM10.52 4.47h1.22v1.22h-1.22zM9.14 4.47h1.22v1.22h-1.22zM10.52 5.85h1.22v1.22h-1.22zM9.14 5.85h1.22v1.22h-1.22zM7.75 5.85h1.22v1.22h-1.22zM10.52 7.24h1.22v1.22h-1.22zM9.14 7.24h1.22v1.22h-1.22zM7.75 7.24h1.22v1.22h-1.22zM6.37 7.24h1.22v1.22h-1.22zM10.52 8.62h1.22v1.22h-1.22zM9.14 8.62h1.22v1.22h-1.22zM7.75 8.62h1.22v1.22h-1.22zM6.37 8.62h1.22v1.22h-1.22zM4.99 8.62h1.22v1.22h-1.22zM10.52 10.01h1.22v1.22h-1.22zM9.14 10.01h1.22v1.22h-1.22zM7.75 10.01h1.22v1.22h-1.22zM6.37 10.01h1.22v1.22h-1.22zM4.99 10.01h1.22v1.22h-1.22zM3.60 10.01h1.22v1.22h-1.22zM10.52 11.39h1.22v1.22h-1.22zM9.14 11.39h1.22v1.22h-1.22zM7.75 11.39h1.22v1.22h-1.22zM6.37 11.39h1.22v1.22h-1.22zM4.99 11.39h1.22v1.22h-1.22zM3.60 11.39h1.22v1.22h-1.22zM2.22 11.39h1.22v1.22h-1.22zM10.52 12.78h1.22v1.22h-1.22zM9.14 12.78h1.22v1.22h-1.22zM7.75 12.78h1.22v1.22h-1.22zM6.37 12.78h1.22v1.22h-1.22zM4.99 12.78h1.22v1.22h-1.22zM3.60 12.78h1.22v1.22h-1.22zM10.52 14.16h1.22v1.22h-1.22zM9.14 14.16h1.22v1.22h-1.22zM7.75 14.16h1.22v1.22h-1.22zM6.37 14.16h1.22v1.22h-1.22zM4.99 14.16h1.22v1.22h-1.22zM10.52 15.54h1.22v1.22h-1.22zM9.14 15.54h1.22v1.22h-1.22zM7.75 15.54h1.22v1.22h-1.22zM6.37 15.54h1.22v1.22h-1.22zM10.52 16.93h1.22v1.22h-1.22zM9.14 16.93h1.22v1.22h-1.22zM7.75 16.93h1.22v1.22h-1.22zM10.52 18.31h1.22v1.22h-1.22zM9.14 18.31h1.22v1.22h-1.22zM10.52 19.70h1.22v1.22h-1.22zM12.18 3.00 L21.87 12.00 L12.18 21.00 Z"/>',
     batch: '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
     compare: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     engine: '<rect x="7" y="7" width="10" height="10" rx="1.5"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
@@ -72,7 +72,7 @@
     ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   };
   const svg = (n, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
-  const paintIcons = (root = document) => $$('[data-ic]', root).forEach((el) => { el.innerHTML = svg(el.dataset.ic); });
+  const paintIcons = (root = document) => { $$('[data-ic]', root).forEach((el) => { el.innerHTML = svg(el.dataset.ic); }); paintLogo(); };
 
   /* =====================================================================================
      toasts and in-app dialogs (no Windows pop-ups)
@@ -237,6 +237,14 @@
     // the window's own minimise / maximise / close buttons follow the theme too
     const bg = look.current.background;
     if (api.setTitleBar) api.setTitleBar({ color: bg.ground, symbolColor: bg.sec }).catch(() => {});
+    paintLogo();
+  }
+  // the rail logo is coloured left to right with every colour of the accent
+  function paintLogo() {
+    const g = document.getElementById('w2x-logo-g');
+    if (!g) return;
+    const stops = look.current.accent.stops;
+    g.innerHTML = stops.map((c, i) => `<stop offset="${stops.length > 1 ? i / (stops.length - 1) : 0}" stop-color="${esc(c)}"/>`).join('');
   }
   let saveTimer = null;
   function persistLook() {
