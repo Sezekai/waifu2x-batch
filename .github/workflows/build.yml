@@ -69,14 +69,17 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
-          $t = Join-Path $env:RUNNER_TEMP "update-test"
-          Get-ChildItem -Recurse -Depth 3 (Join-Path $t "Waifu2x Batch\.update") -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Format-Table -HideTableHeaders
-          $zip = Get-ChildItem "Waifu2x-Batch-v*-windows.zip" | Select-Object -First 1
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $z = [IO.Compression.ZipFile]::OpenRead($zip.FullName); $z.Entries | Select-Object -First 8 FullName | Format-Table -HideTableHeaders; ($z.Entries | Where-Object { $_.FullName -like '*app-info.json' }).FullName; $z.Dispose()
-          $out = Join-Path $env:RUNNER_TEMP "manual-unzip"
-          powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$($zip.FullName)' -DestinationPath '$out' -Force; 'exit ok'"
-          Get-ChildItem -Recurse -Depth 2 $out -ErrorAction SilentlyContinue | Select-Object -First 15 FullName | Format-Table -HideTableHeaders
+          $zip = (Get-ChildItem "Waifu2x-Batch-v*-windows.zip" | Select-Object -First 1).FullName
+          "PSModulePath here: $env:PSModulePath"
+          $js = @'
+          const { spawnSync } = require('child_process'); const fs = require('fs');
+          const run = (out, env) => { const r = spawnSync('powershell.exe', ['-NoProfile','-NonInteractive','-Command', `Expand-Archive -LiteralPath '${process.argv[2]}' -DestinationPath '${out}' -Force`], { windowsHide: true, env });
+            console.log(out, 'status', r.status, 'entries', fs.existsSync(out) ? fs.readdirSync(out).length : 'none', 'stderr:', String(r.stderr).slice(0, 600)); };
+          run(process.env.RUNNER_TEMP + '\\as-the-app', process.env);
+          const env2 = { ...process.env }; delete env2.PSModulePath; run(process.env.RUNNER_TEMP + '\\no-psmodulepath', env2);
+          '@
+          Set-Content -Path diag.js -Value $js
+          node diag.js $zip
 
       # Every push to main publishes the version in package.json as a release (v<version>).
       # Pushing a v* tag does the same. Re-running for the same version replaces its zip.
