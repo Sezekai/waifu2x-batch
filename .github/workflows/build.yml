@@ -65,6 +65,34 @@ jobs:
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\Waifu2x Batch" -Zip "Waifu2x-Batch-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "Waifu2x Batch.exe" -Prefix "W2X"
 
+      - name: Diagnose a failed update test
+        if: failure()
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP "update-test"
+          "--- files beside App"; Get-ChildItem (Join-Path $t "Waifu2x Batch") -Force | Select-Object Name | Format-Table -HideTableHeaders
+          "--- .update"; Get-ChildItem (Join-Path $t "Waifu2x Batch\.update") -Force -ErrorAction SilentlyContinue | Select-Object Name, Length | Format-Table -HideTableHeaders
+          Get-ChildItem -Recurse $t -Filter "update*.log" -Force -ErrorAction SilentlyContinue | ForEach-Object { "--- " + $_.FullName; Get-Content $_.FullName }
+          Set-Content -Path probe.ps1 -Value 'param([string]$Out) [IO.File]::WriteAllText($Out, "ran " + $PSVersionTable.PSVersion + " modules ok: " + [bool](Get-Command Get-Process -ErrorAction SilentlyContinue))'
+          $js = @'
+          const { spawn } = require('child_process'); const path = require('path');
+          const variant = process.argv[2]; const out = path.join(process.env.RUNNER_TEMP, 'probe-' + variant + '.txt');
+          const env = { ...process.env }; if (variant.includes('nomod')) for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+          const args = ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File', path.resolve('probe.ps1'), '-Out', out];
+          const c = spawn('powershell.exe', args, { detached: !variant.includes('attached'), stdio: 'ignore', windowsHide: true, env }); c.unref();
+          setTimeout(() => process.exit(0), 200);
+          '@
+          Set-Content -Path probe.js -Value $js
+          foreach ($v in "kit", "kit-nomod", "attached") { node probe.js $v }
+          Start-Sleep 15
+          foreach ($v in "kit", "kit-nomod", "attached") { $f = Join-Path $env:RUNNER_TEMP "probe-$v.txt"; "$v -> " + $(if (Test-Path $f) { Get-Content $f } else { "nothing written" }) }
+          $script = Join-Path $t "Waifu2x Batch\.update\apply-update.ps1"
+          if (Test-Path $script) {
+            "--- running the staged script in the foreground (no -Start)"
+            powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script -Target (Join-Path $t "Waifu2x Batch\App") -Staged (Join-Path $t "Waifu2x Batch\.update\App") -WaitPid "1" -Result (Join-Path $env:RUNNER_TEMP "fg-result.json") 2>&1 | Select-Object -First 30
+            "exit $LASTEXITCODE"; Get-Content (Join-Path $env:RUNNER_TEMP "fg-result.json") -ErrorAction SilentlyContinue
+          }
+
       # Every push to main publishes the version in package.json as a release (v<version>).
       # Pushing a v* tag does the same. Re-running for the same version replaces its zip.
       - name: Publish release
