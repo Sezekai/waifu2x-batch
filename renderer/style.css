@@ -508,3 +508,12 @@ body.cfull .stage { border: 0; border-radius: 0; }
 .dropzone .dz b { font-size: var(--fs-h); font-weight: 600; }
 .dropzone .dz span { color: var(--sec); }
 .tn .tag.pk { height: 16px; padding: 0 6px; font-size: 10.5px; flex: none; background: var(--tint); color: var(--acc); border: 0; }
+
+/* updates: status-bar chip and release notes on the About card */
+.updchip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: 11px; font-size: var(--fs-s);
+  color: var(--on-acc); background: var(--grad); border: 0; cursor: pointer; font-family: inherit; }
+.updchip .ic { width: 13px; height: 13px; }
+.updchip:hover { filter: brightness(1.08); }
+#u-card .notes, .dialog .dlgnotes { margin: 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-family: var(--font); font-size: var(--fs-s); color: var(--sec);
+  background: var(--raised); border: 1px solid var(--line); border-radius: var(--rp, 6px); padding: 8px 10px; user-select: text; }
+.dialog .dlgnotes { max-height: 220px; margin: 0 0 12px; }

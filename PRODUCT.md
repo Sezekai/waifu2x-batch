@@ -4,7 +4,7 @@
 
 ## Platform
 
-Windows desktop app (Electron), shipped as one portable .exe built by GitHub Actions and published as a GitHub release. The design language is desktop Windows, following the suite guideline in DESIGN.md.
+Windows desktop app (Electron), shipped as a zip (`Waifu2x Batch\App\`) built by GitHub Actions and published as a GitHub release. It updates itself from inside the app and from Tether. The design language is desktop Windows, following the suite guideline in DESIGN.md.
 
 ## Users
 

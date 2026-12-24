@@ -1,4 +1,4 @@
-name: Build and release Windows portable
+name: Build and release Windows
 
 on:
   push:
@@ -25,7 +25,7 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Build portable exe
+      - name: Build the program folder
         run: npm run dist
 
       # Starts the packaged app and fails the build if the page doesn't come up (renderer errors,
@@ -45,12 +45,33 @@ jobs:
           VER=$(node -p "require('./package.json').version")
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
+      # The release zip holds "Waifu2x Batch\App\" (app-standards updates kit 1): the program, the
+      # swap script and app-info.json, which the in-app updater and Tether read.
+      - name: Package
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $pkg = "package\Waifu2x Batch\App"
+          New-Item -ItemType Directory -Force -Path $pkg | Out-Null
+          Copy-Item "dist\win-unpacked\*" $pkg -Recurse
+          Copy-Item "tools\updates\apply-update.ps1" $pkg
+          $info = [ordered]@{ schema = 1; id = "waifu2x-batch"; name = "Waifu2x Batch"; version = $v; repo = "Sezekai/waifu2x-batch"; exe = "Waifu2x Batch.exe";
+            quitArg = "--quit"; windowsAsset = "-windows.zip"; androidAsset = ""; androidPackage = ""; processNames = @() }
+          [IO.File]::WriteAllText((Join-Path $pkg "app-info.json"), ($info | ConvertTo-Json))
+          Compress-Archive -Path "package\Waifu2x Batch" -DestinationPath "Waifu2x-Batch-v$v-windows.zip"
+          Get-Item "Waifu2x-Batch-v$v-windows.zip" | Format-List Name, Length
+
+      - name: Test updating from inside the app, and --quit
+        shell: pwsh
+        run: ./tools/updates/test-update.ps1 -Package "package\Waifu2x Batch" -Zip "Waifu2x-Batch-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "Waifu2x Batch.exe" -Prefix "W2X"
+
       # Every push to main publishes the version in package.json as a release (v<version>).
-      # Pushing a v* tag does the same. Re-running for the same version replaces its exe.
+      # Pushing a v* tag does the same. Re-running for the same version replaces its zip.
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: Waifu2x Batch v${{ steps.ver.outputs.version }}
-          files: dist/*.exe
+          body_path: release-notes.md
+          files: Waifu2x-Batch-v${{ steps.ver.outputs.version }}-windows.zip
           overwrite_files: true

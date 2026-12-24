@@ -78,6 +78,8 @@
      toasts and in-app dialogs (no Windows pop-ups)
      ===================================================================================== */
   function toast(msg, kind = 'info', ms = 4500) {
+    // Errors from the main process arrive as "Error invoking remote method 'x': Error: <sentence>".
+    msg = String(msg).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
     const t = document.createElement('div');
     t.className = `toast ${kind}`;
     t.innerHTML = `${svg(kind === 'ok' ? 'check' : kind === 'err' ? 'alert' : 'info')}<span>${esc(msg)}</span>`;
@@ -182,7 +184,7 @@
     const bar = $('#status');
     bar.classList.toggle('err', task.state === 'error');
     $('#s-review').hidden = !(task.kind === 'job' && task.state === 'done' && ui.lastMade && ui.lastMade.length);
-    $('#s-stop').hidden = !(typeof st !== 'undefined' && st.jobs && st.jobs.size);
+    $('#s-stop').hidden = !((typeof st !== 'undefined' && st.jobs && st.jobs.size) || (task.kind === 'update' && task.state === 'running'));
     const nameEl = $('#s-name');
     nameEl.classList.remove('warn');
     if (task.state === 'idle' || !task.kind) {
@@ -1229,7 +1231,7 @@
   };
   const stopAll = () => api.cancelAllJobs();
   $('#b-stop').onclick = stopAll;
-  $('#s-stop').onclick = stopAll;
+  $('#s-stop').onclick = () => (task.kind === 'update' && task.state === 'running' ? api.cancelUpdate() : stopAll());
   $('#s-review').onclick = () => { go('compare'); if (ui.lastMade && ui.lastMade[0]) openImage(ui.lastMade[0]); };
 
   // Queues images. Images with different settings become separate jobs, run one after another.
@@ -1942,6 +1944,10 @@
 
   api.onTaskProgress((ev) => {
     if (ev.log) log(ev.log);
+    if (ev.task === 'update') {
+      setTask('update', { key: 'update', label: ev.label, name: ev.name, done: ev.done, total: ev.total, unit: 'bytes', state: ev.state, message: ev.message });
+      return;
+    }
     if (ev.task === 'gpu') {
       setTask('gpu', { key: 'gpu', label: 'Diagnosing GPU', name: ev.label, done: ev.done, total: ev.total, unit: 'checks' });
       return;
@@ -2344,6 +2350,105 @@
   $('#c-settings').addEventListener('change', () => setTimeout(() => stage.focus({ preventScroll: true }), 0));
 
   /* =====================================================================================
+     updates: About card, status-bar chip, ask before downloading, restart or install on quit
+     ===================================================================================== */
+  const upd = { state: 'idle', current: '', release: null, cantUpdate: null, installOnQuit: false, asked: false };
+  const fmtMB = (b) => (b / 1048576).toFixed(b >= 104857600 ? 0 : 1) + ' MB';
+  // Release notes are Markdown: shown as plain text, with bullets, without ** and backticks.
+  const plainNotes = (t) => String(t || '').replace(/\*\*|__|`/g, '').replace(/^\s*#+\s*/gm, '').replace(/^\s*[-*]\s+/gm, '• ').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+  const firstLines = (t, n = 8) => plainNotes(t).split(/\r?\n/).filter((l) => l.trim()).slice(0, n).join('\n');
+  function renderUpdate() {
+    const r = upd.release;
+    const newer = !!(r && r.newer);
+    $('#u-ver').textContent = upd.current || '';
+    $('#u-new').textContent = upd.state === 'checking' ? 'checking…' : r ? r.version + (newer ? '' : ' (you have it)') : 'not checked yet';
+    const tag = $('#u-tag');
+    tag.className = 'tag' + (newer ? ' warn' : r ? ' ok' : '');
+    tag.textContent = upd.state === 'downloading' ? 'Downloading' : upd.state === 'ready' ? 'Ready to install' : newer ? 'Update available' : r ? 'Up to date' : '';
+    let lead;
+    if (upd.cantUpdate) lead = upd.cantUpdate;
+    else if (upd.state === 'downloading') lead = `Downloading ${r.version}. The status bar shows the progress, and Stop there cancels it.`;
+    else if (upd.state === 'ready') lead = upd.installOnQuit ? `Version ${r.version} goes in when you close the app. Your settings and images aren't touched.` : `Version ${r.version} is downloaded and checked. Restart to use it.`;
+    else if (newer) lead = `Version ${r.version} is available (${fmtMB(r.size)}). Update downloads it, checks it and restarts the app. Your settings, versions and images stay as they are.`;
+    else if (r) lead = "You have the newest version. The app checks again by itself twice a day.";
+    else lead = 'The app checks for a new version a few seconds after it opens, then twice a day.';
+    $('#u-lead').textContent = lead;
+    const notes = $('#u-notes');
+    notes.hidden = !(newer && r.notes);
+    notes.textContent = newer ? firstLines(r.notes, 30) : '';
+    $('#u-page').hidden = !(r && r.page);
+    $('#u-check').disabled = upd.state === 'checking' || upd.state === 'downloading';
+    const ub = $('#u-update');
+    ub.hidden = !newer || !!upd.cantUpdate || upd.state === 'downloading';
+    $('#u-update-t').textContent = upd.state === 'ready' ? (upd.installOnQuit ? 'Restart now' : 'Restart to update') : `Update to ${r ? r.version : ''}`;
+    const chip = $('#s-upd');
+    chip.hidden = !newer || !!upd.cantUpdate || upd.state === 'downloading';
+    $('#s-upd-t').textContent = upd.state === 'ready' ? `Restart for ${r.version}` : `Update ${r ? r.version : ''}`;
+  }
+  function takeUpdateState(s) {
+    Object.assign(upd, s);
+    renderUpdate();
+  }
+  async function askRestart() {
+    const r = upd.release;
+    const res = await dialog({
+      title: `Version ${r.version} is ready`,
+      body: `It's downloaded and checked. Restart now to use it, or it goes in when you close the app.${typeof st !== 'undefined' && st.jobs && st.jobs.size ? ' <b>Restarting now stops the running upscale.</b>' : ''}`,
+      ok: 'Restart now',
+      cancel: 'When I quit',
+    });
+    try {
+      await api.installUpdate(res.ok ? 'now' : 'quit');
+      if (!res.ok) toast(`Version ${r.version} will go in when you close the app.`, 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  async function startUpdate() {
+    const r = upd.release;
+    if (!r || !r.newer) return;
+    if (upd.state === 'ready') return askRestart();
+    const notes = firstLines(r.notes);
+    const res = await dialog({
+      title: `Update to ${r.version}?`,
+      body: `You have ${esc(upd.current)}. The download is ${fmtMB(r.size)}. It's checked before anything changes, then the app restarts into the new version. Your settings, versions and images aren't touched.`,
+      extra: notes ? `<pre class="notes dlgnotes">${esc(notes)}</pre>` : '',
+      ok: 'Download',
+      cancel: 'Not now',
+      wide: true,
+    });
+    if (!res.ok) return;
+    try {
+      await api.downloadUpdate();
+      await askRestart();
+    } catch (e) {
+      toast(e.message, /Stopped\./.test(e.message) ? 'info' : 'err', 8000);
+    }
+  }
+  $('#u-update').onclick = startUpdate;
+  $('#s-upd').onclick = startUpdate;
+  $('#u-page').onclick = () => upd.release && upd.release.page && api.openExternal(upd.release.page);
+  $('#u-check').onclick = async () => {
+    try {
+      await api.checkUpdate();
+      if (upd.cantUpdate) toast(upd.cantUpdate, 'info', 7000);
+      else toast(upd.release && upd.release.newer ? `Version ${upd.release.version} is available.` : `You have the newest version (${upd.current}).`, upd.release && upd.release.newer ? 'info' : 'ok');
+    } catch (e) { toast(e.message, 'err', 7000); }
+  };
+  api.onUpdateState(takeUpdateState);
+  api.onUpdateAvailable((r) => {
+    if (upd.asked || upd.cantUpdate) return;
+    upd.asked = true;
+    toast(`Waifu2x Batch ${r.version} is available. Press Update in the status bar to get it.`, 'info', 9000);
+  });
+  async function initUpdates() {
+    try { takeUpdateState(await api.updateState()); } catch (_) {}
+    try {
+      const rep = await api.updateReport();
+      if (rep.updatedTo) toast(`Updated to ${rep.updatedTo}`, 'ok', 7000);
+      if (rep.failed) toast(rep.failed, 'err', 12000);
+    } catch (_) {}
+  }
+
+  /* =====================================================================================
      start
      ===================================================================================== */
   async function init() {
@@ -2362,6 +2467,7 @@
     renderStatus();
     const start = store.get('w2x-screen', 'batch');
     go(!engineReady() ? 'batch' : ['batch', 'compare', 'engine', 'appearance'].includes(start) ? start : 'batch');
+    await initUpdates();
     window.__appReady = true;
   }
   init();

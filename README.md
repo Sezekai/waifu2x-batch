@@ -4,7 +4,7 @@ Batch upscaler and comparison viewer for anime art, built on nunif's waifu2x. Up
 
 ## For users
 
-1. Download `Waifu2x-Batch-<version>.exe` from the latest release and run it. No install needed.
+1. Download `Waifu2x-Batch-v<version>-windows.zip` from the latest release, unzip it anywhere, and run `Waifu2x Batch\App\Waifu2x Batch.exe`. No install needed.
 2. Open **Engine** in the left rail and click **Install engine** (once). It downloads Python 3.12, PyTorch with CUDA 13.2, nunif and the waifu2x models into the app's data folder (several GB, mostly PyTorch), then tests an upscale. If it stops, click **Resume install** and it carries on. CUDA 13.2 needs a recent NVIDIA driver; without one, upscaling falls back to the CPU and the Engine screen says so.
 3. Open **Batch**, choose a folder, tick images, and click **Upscale**.
 
@@ -75,9 +75,16 @@ Defaults match waifu2x.net: Artwork, Noise Reduction Medium, 2x.
 - **Status bar:** every task shows a bar, a percentage, the time elapsed and the time left. Downloads also show bytes and speed. After 20 seconds with no new progress it says so.
 - **Log:** opens with **Log** or `L`, and opens by itself on an error. The engine install also writes `engine\install.log` in the data folder.
 
+## Install and update
+
+- **Update:** when there's a new version, an **Update** chip shows in the status bar, and **Engine → About and updates** has **Update to X**. It shows the size and what's new, downloads with the full progress display (and Stop), checks the download, then restarts into the new version, or installs when you close the app. **Check for updates** asks straight away; otherwise the app checks a few seconds after it opens and twice a day.
+- **Tether** can update it from your phone too.
+- **By hand:** close the app and replace the `App` folder with the one from the new zip.
+- Settings and data live outside `App`, so updating never touches them.
+
 ## Where things live
 
-- **App data:** the engine, version list, settings, themes and fonts. The default folder is `%APPDATA%\waifu2x-batch-upscaler`, and the Engine screen shows the current one. It's outside the exe, so updating keeps everything.
+- **App data:** the engine, version list, settings, themes and fonts. The default folder is `%APPDATA%\waifu2x-batch-upscaler`, and the Engine screen shows the current one. It's outside the `App` folder, so updating keeps everything.
 - **Upscaled images:** next to the source images.
 - **Move app data…** copies the whole data folder to another drive, deletes the old copy, and closes the app so you can reopen it.
 - **Reset app data…** clears the version list and settings. Your images, themes, fonts and the engine stay.
@@ -88,11 +95,13 @@ Defaults match waifu2x.net: Artwork, Noise Reduction Medium, 2x.
 npm install
 npm test
 npm start
-npm run dist      # builds dist/Waifu2x-Batch-<version>.exe
+npm run dist      # builds the program folder, dist/win-unpacked
 ```
 
 - **Startup check:** `W2X_SMOKE=out.png npm start` opens the app, writes a screenshot and `out.log`, and exits with code 1 if the page script didn't start. CI runs it on the packaged exe before publishing.
-- **Builds:** every push to `main` builds the exe on Windows and publishes it as the GitHub release for the version in `package.json`.
+- **Builds:** every push to `main` builds on Windows and publishes `Waifu2x-Batch-v<version>-windows.zip` (holding `Waifu2x Batch\App\` with `app-info.json` and `apply-update.ps1`) as the GitHub release for the version in `package.json`, with `release-notes.md` as its notes. Update `release-notes.md` with each version.
+- **Updates** follow `updates/UPDATES.md` in `Sezekai/app-standards` (kit 1). `lib/app-updater.js`, `tools/updates/apply-update.ps1` and `tools/updates/test-update.ps1` are copied from the kit unchanged. Don't edit them here: change the kit, then copy again.
+- **Update test hooks** (CI only): `--selftest-update` (pretends to be `W2X_PRETEND_VERSION`, reads releases from `W2X_UPDATE_API`), `--selftest-update-done`, and `W2X_DATA` for a separate data folder. `--quit` asks a running copy to close properly. CI runs `tools/updates/test-update.ps1` before publishing; if it fails, nothing is published.
 - **Design:** DESIGN.md is the design guideline for all the suite's apps. PRODUCT.md describes this app.
 - **Fonts:** bundled fonts are in `renderer/fonts` (SIL Open Font License, licences included).
 

@@ -156,6 +156,18 @@
               <button class="btn danger-ghost" id="e-reset"><span data-ic="trash"></span>Reset app data…</button>
             </div>
           </div>
+          <div class="panel card" id="u-card">
+            <div class="cardhead"><h3>About and updates</h3><span class="tag" id="u-tag"></span></div>
+            <p class="lead" id="u-lead"></p>
+            <div class="kv"><span>This version</span><code id="u-ver"></code><span>Newest</span><code id="u-new">not checked yet</code></div>
+            <pre class="notes" id="u-notes" hidden></pre>
+            <div class="trow">
+              <button class="btn ghost" id="u-page" hidden><span data-ic="info"></span>Release page</button>
+              <span class="grow-r"></span>
+              <button class="btn" id="u-check"><span data-ic="search"></span>Check for updates</button>
+              <button class="btn primary" id="u-update" hidden><span data-ic="download"></span><span id="u-update-t">Update</span></button>
+            </div>
+          </div>
           <details class="panel card adv">
             <summary><h3>Advanced: use your own Python and nunif</h3></summary>
             <div class="kv2">
@@ -193,6 +205,7 @@
     <div class="status" id="status">
       <div class="job"><b id="s-job">Ready</b><span class="name" id="s-name"></span></div>
       <span class="gpuchip" id="s-gpu" hidden></span>
+      <button class="updchip" id="s-upd" hidden title="A new version is ready to download"><span data-ic="download"></span><span id="s-upd-t"></span></button>
       <div class="track"><i id="s-bar"></i></div><span class="pct" id="s-pct">–</span>
       <span class="time" id="s-time">Nothing running</span>
       <button class="btn" id="s-review" hidden><span data-ic="compare"></span>Review</button>

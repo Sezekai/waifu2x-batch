@@ -12,13 +12,17 @@ const { runJob } = require('./lib/runner');
 const { installEngine, fmtBytes } = require('./lib/engine');
 const { pyArgs, cleanEnv } = require('./lib/pyenv');
 const { FONT_EXT, describeFontFile } = require('./lib/fontfile');
+const { AppUpdater } = require('./lib/app-updater');
 
 // The app's data folder can be moved (e.g. to an external drive). A small pointer file in the
 // default folder records where it is. This must run before the app is ready.
+// W2X_DATA (CI update test only) puts the data folder somewhere else entirely.
+if (process.env.W2X_DATA) app.setPath('userData', process.env.W2X_DATA);
 const DEFAULT_DATA_DIR = app.getPath('userData');
 const POINTER_FILE = path.join(DEFAULT_DATA_DIR, 'location.json');
 let missingDataDir = null;
 (function applyDataLocation() {
+  if (process.env.W2X_DATA) return;
   try {
     const p = JSON.parse(fs.readFileSync(POINTER_FILE, 'utf8')).dataDir;
     if (!p) return;
@@ -788,17 +792,212 @@ function registerIpc() {
   });
 }
 
+/* =====================================================================================
+   updates (app-standards updates kit 1): in-app updates, Tether, --quit and the CI test hooks
+   ===================================================================================== */
+const REPO = 'Sezekai/waifu2x-batch';
+const argv = process.argv.slice(1);
+const has = (a) => argv.includes(a);
+let updater = null;
+let updateRelease = null; // the newest release, once checked
+let updateState = 'idle'; // idle | checking | downloading | ready
+let installOnQuit = false;
+
+function makeUpdater(current, api) {
+  return new AppUpdater({
+    appName: 'Waifu2x Batch',
+    repo: REPO,
+    current,
+    api,
+    log: (m) => { try { writeLog(m + '\n'); } catch (_) {} },
+  });
+}
+
+// <exe> --selftest-update: the "old" copy in CI downloads this release from a local stand-in for GitHub
+// and installs it. <exe> --selftest-update-done: the new copy, started by apply-update.ps1, says it ran.
+async function selftestUpdate() {
+  const upd = makeUpdater(process.env.W2X_PRETEND_VERSION || '0.0.1', process.env.W2X_UPDATE_API);
+  let r;
+  try {
+    r = await upd.check();
+    if (!r.newer) { console.log(`selftest: ${r.version} is not newer`); return app.exit(2); }
+  } catch (e) { console.log('selftest check: ' + e.message); return app.exit(2); }
+  try {
+    await upd.download(r, null);
+  } catch (e) { console.log('selftest download: ' + e.message); return app.exit(3); }
+  try {
+    upd.install({ restart: true, restartArgs: '--selftest-update-done' });
+  } catch (e) { console.log('selftest install: ' + e.message); return app.exit(4); }
+  app.exit(0);
+}
+function selftestUpdateDone() {
+  const logs = path.join(app.getPath('userData'), 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(path.join(logs, 'update-selftest.txt'), `UPDATED ${app.getVersion()}\n`);
+  app.exit(0);
+}
+
+const testHook = has('--selftest-update') ? 'update' : has('--selftest-update-done') ? 'done' : null;
+// One window only. A second start brings the open window forward; "<exe> --quit" asks it to close
+// properly instead, and opens nothing when no copy is running.
+const firstCopy = testHook ? true : app.requestSingleInstanceLock();
+if (!testHook && (!firstCopy || has('--quit'))) {
+  app.exit(0);
+} else if (!testHook) {
+  app.on('second-instance', (_e, args) => {
+    if (args.includes('--quit')) {
+      app.quit();
+      return;
+    }
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+}
+
+function updateProgress(extra) {
+  const s = updater.status();
+  const mb = (b) => (b / 1048576).toFixed(1);
+  const speed = s.bytesPerSec > 0 ? ` · ${mb(s.bytesPerSec)} MB/s` : '';
+  send('task:progress', {
+    task: 'update',
+    label: `Downloading Waifu2x Batch ${updateRelease.version}`,
+    name: `${mb(s.received)} MB of ${mb(s.total)} MB${speed}`,
+    done: s.received,
+    total: s.total || null,
+    unit: 'bytes',
+    ...extra,
+  });
+}
+
+function sendUpdateState() {
+  send('update:state', {
+    state: updateState,
+    current: app.getVersion(),
+    release: updateRelease,
+    cantUpdate: updater ? updater.cantUpdate() : 'Updates are not ready yet.',
+    installOnQuit,
+  });
+}
+
+async function checkForUpdate() {
+  if (!updater || updateState === 'downloading' || updateState === 'ready') return updateRelease;
+  updateState = 'checking';
+  sendUpdateState();
+  try {
+    const r = await updater.check();
+    updateRelease = r;
+    updateState = 'idle';
+    sendUpdateState();
+    return r;
+  } catch (e) {
+    updateState = 'idle';
+    sendUpdateState();
+    throw new Error(`Couldn't check for updates: ${e.message}`);
+  }
+}
+
+function registerUpdateIpc() {
+  updater = makeUpdater(app.isPackaged ? app.getVersion() : 'dev');
+  ipcMain.handle('update:state', () => ({
+    state: updateState,
+    current: app.getVersion(),
+    release: updateRelease,
+    cantUpdate: updater.cantUpdate(),
+    installOnQuit,
+  }));
+  ipcMain.handle('update:check', async () => {
+    await checkForUpdate();
+    return true;
+  });
+  ipcMain.handle('update:download', async () => {
+    if (!updateRelease || !updateRelease.newer) throw new Error('There is no newer version to download.');
+    if (updateState === 'downloading') throw new Error('The update is already downloading.');
+    if (busy() || engineBusy) throw new Error('Wait for the running task to finish, or stop it, then press Update again.');
+    updateState = 'downloading';
+    sendUpdateState();
+    updateProgress({});
+    try {
+      await updater.download(updateRelease, () => updateProgress({}));
+      updateState = 'ready';
+      updateProgress({ state: 'done', message: `Version ${updateRelease.version} is downloaded and checked. Restart to use it.` });
+      sendUpdateState();
+      return true;
+    } catch (e) {
+      updateState = 'idle';
+      updateProgress({ state: 'error', message: e.message });
+      sendUpdateState();
+      throw e;
+    }
+  });
+  ipcMain.handle('update:cancel', () => {
+    updater.cancel();
+    return true;
+  });
+  ipcMain.handle('update:install', (_e, when) => {
+    if (updateState !== 'ready') throw new Error('Nothing has been downloaded yet.');
+    if (when === 'quit') {
+      installOnQuit = true;
+      sendUpdateState();
+      return true;
+    }
+    // Restart now: running upscales are stopped the normal way, then the app quits normally.
+    queue.length = 0;
+    if (running) running.job.cancel();
+    updater.install({ restart: true });
+    setTimeout(() => app.quit(), 300);
+    return true;
+  });
+
+  // After an update: "Updated to X", or why the last update didn't go in.
+  ipcMain.handle('update:report', () => {
+    const out = {};
+    const s = readSettings();
+    const now = app.getVersion();
+    if (s.lastVersion && s.lastVersion !== now && require('./lib/app-updater').newer(now, s.lastVersion)) out.updatedTo = now;
+    if (s.lastVersion !== now) writeSettings({ ...s, lastVersion: now });
+    try {
+      const res = path.join(updater.work, 'result.json');
+      if (fs.existsSync(res)) {
+        const j = JSON.parse(fs.readFileSync(res, 'utf8').replace(/^\uFEFF/, ''));
+        if (j.ok !== true) out.failed = String(j.message || 'The last update did not go in, so the old version was kept.');
+      }
+    } catch (_) {}
+    return out;
+  });
+}
+
+// Checks a few seconds after start-up, then twice a day. Tidies old program folders after a minute.
+function startUpdateTimers() {
+  if (!app.isPackaged) return;
+  const auto = () => checkForUpdate().then((r) => { if (r && r.newer) send('update:available', r); }).catch((e) => writeLog(e.message + '\n'));
+  setTimeout(auto, 5000);
+  setInterval(auto, 12 * 60 * 60 * 1000);
+  setTimeout(() => updater.finishOnStart(), 60 * 1000);
+}
+
 app.whenReady().then(() => {
+  if (testHook === 'update') return selftestUpdate();
+  if (testHook === 'done') return selftestUpdateDone();
   dataDir = app.getPath('userData');
   fs.mkdirSync(dataDir, { recursive: true });
   settingsFile = path.join(dataDir, 'settings.json');
   store = new Store(path.join(dataDir, 'variants.json'));
   registerIpc();
+  registerUpdateIpc();
   createWindow();
+  startUpdateTimers();
 });
 
 app.on('window-all-closed', () => {
   queue.length = 0;
   if (running) running.job.cancel();
+  // "When I quit": the downloaded version goes in after the app closes, without reopening it.
+  if (installOnQuit && updateState === 'ready') {
+    try { updater.install({ restart: false }); } catch (e) { writeLog(`Update not installed: ${e.message}\n`); }
+    installOnQuit = false;
+  }
   app.quit();
 });

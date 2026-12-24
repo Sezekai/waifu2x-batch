@@ -58,4 +58,13 @@ contextBridge.exposeInMainWorld('api', {
   toggleFullScreen: () => ipcRenderer.invoke('window:fullscreen'),
   toggleDevTools: () => ipcRenderer.invoke('window:devtools'),
   onWindowState: (cb) => on('window:state', cb),
+  // updates
+  updateState: () => ipcRenderer.invoke('update:state'),
+  checkUpdate: () => ipcRenderer.invoke('update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
+  installUpdate: (when) => ipcRenderer.invoke('update:install', when),
+  updateReport: () => ipcRenderer.invoke('update:report'),
+  onUpdateState: (cb) => on('update:state', cb),
+  onUpdateAvailable: (cb) => on('update:available', cb),
 });
