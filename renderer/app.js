@@ -2400,7 +2400,7 @@
     try {
       await api.installUpdate(res.ok ? 'now' : 'quit');
       if (!res.ok) toast(`Version ${r.version} will go in when you close the app.`, 'ok');
-    } catch (e) { toast(e.message, 'err'); }
+    } catch (e) { toast(e.message, 'err', 15000); }
   }
   async function startUpdate() {
     const r = upd.release;

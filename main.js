@@ -13,6 +13,7 @@ const { installEngine, fmtBytes } = require('./lib/engine');
 const { pyArgs, cleanEnv } = require('./lib/pyenv');
 const { FONT_EXT, describeFontFile } = require('./lib/fontfile');
 const { AppUpdater } = require('./lib/app-updater');
+const { restartToInstall } = require('./lib/update-install');
 
 // The app's data folder can be moved (e.g. to an external drive). A small pointer file in the
 // default folder records where it is. This must run before the app is ready.
@@ -953,11 +954,19 @@ function registerUpdateIpc() {
       sendUpdateState();
       return true;
     }
-    // Restart now: running upscales are stopped the normal way, then the app quits normally.
-    queue.length = 0;
-    if (running) running.job.cancel();
-    updater.install({ restart: true });
-    setTimeout(() => app.quit(), 300);
+    // Restart now: the install is started first. Only if it started are running upscales stopped the
+    // normal way and the app quit; if not, everything is left as it was and the error is shown.
+    const res = restartToInstall({
+      updater,
+      queue,
+      getRunning: () => running,
+      quit: () => setTimeout(() => app.quit(), 300),
+      log: (m) => writeLog(m + '\n'),
+    });
+    if (!res.ok) {
+      sendUpdateState();
+      throw new Error(res.message);
+    }
     return true;
   });
 
@@ -979,6 +988,23 @@ function registerUpdateIpc() {
   });
 }
 
+// Test only (with W2X_SMOKE and W2X_TEST_UPDATE_FAIL): a downloaded update whose install can't start,
+// two upscales waiting and one running, to check that "Restart now" leaves them alone and shows why.
+function setUpTestUpdateFail() {
+  const t = { installCalls: 0, cancelled: 0, quitRequested: false };
+  updateRelease = { version: '9.9.9', newer: true, size: 1048576, notes: '- Test release', page: '' };
+  updateState = 'ready';
+  updater.cantUpdate = () => null;
+  updater.install = () => {
+    t.installCalls += 1;
+    throw new Error("The update couldn't be started: test failure");
+  };
+  queue.push({ test: 1 }, { test: 2 });
+  running = { job: { cancel: () => { t.cancelled += 1; } } };
+  app.on('before-quit', () => { t.quitRequested = true; });
+  ipcMain.handle('test:update-fail-state', () => ({ ...t, queued: queue.length, running: !!running, updateState }));
+}
+
 // Checks a few seconds after start-up, then twice a day. Tidies old program folders after a minute.
 function startUpdateTimers() {
   if (!app.isPackaged) return;
@@ -997,6 +1023,7 @@ app.whenReady().then(() => {
   store = new Store(path.join(dataDir, 'variants.json'));
   registerIpc();
   registerUpdateIpc();
+  if (process.env.W2X_SMOKE && process.env.W2X_TEST_UPDATE_FAIL) setUpTestUpdateFail();
   createWindow();
   startUpdateTimers();
 });

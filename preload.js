@@ -67,4 +67,5 @@ contextBridge.exposeInMainWorld('api', {
   updateReport: () => ipcRenderer.invoke('update:report'),
   onUpdateState: (cb) => on('update:state', cb),
   onUpdateAvailable: (cb) => on('update:available', cb),
+  testUpdateFailState: () => ipcRenderer.invoke('test:update-fail-state'), // test only: no handler otherwise
 });

@@ -382,4 +382,40 @@ assert.strictEqual(PG.fmtRate(5 * 1024 * 1024, 'bytes'), '5.00 MB/s');
   })().catch((e) => { console.error(e); process.exit(1); });
 }
 
+// "Restart now" for an update: quit only if the install started (app-standards updates, section 5)
+{
+  const { restartToInstall } = require('../lib/update-install');
+  const setup = (install) => {
+    const calls = [];
+    const job = { cancel: () => calls.push('cancel') };
+    const ctx = {
+      updater: { install: (o) => { calls.push(`install restart=${o.restart}`); install(); } },
+      queue: ['a', 'b'],
+      getRunning: () => ({ job }),
+      quit: () => calls.push('quit'),
+      log: (m) => calls.push(`log ${m}`),
+    };
+    return { ctx, calls };
+  };
+  // install() throws: the queue and the running upscale are left alone, nothing quits, the error is logged and returned
+  const f = setup(() => { throw new Error("The update couldn't be started: PowerShell exited with 1"); });
+  const bad = restartToInstall(f.ctx);
+  assert.strictEqual(bad.ok, false);
+  assert.deepStrictEqual(f.ctx.queue, ['a', 'b']);
+  assert.ok(!f.calls.includes('cancel') && !f.calls.includes('quit'), f.calls.join(', '));
+  assert.ok(f.calls.some((c) => c.startsWith('log ') && c.includes('PowerShell exited with 1')));
+  assert.ok(bad.message.includes("The update couldn't be started: PowerShell exited with 1."));
+  assert.ok(/still ready/.test(bad.message));
+  // install() starts: only then is the queue cleared, the running upscale stopped and the app quit, in that order
+  const g = setup(() => {});
+  assert.deepStrictEqual(restartToInstall(g.ctx), { ok: true });
+  assert.deepStrictEqual(g.ctx.queue, []);
+  assert.deepStrictEqual(g.calls, ['install restart=true', 'cancel', 'quit']);
+  // nothing running is fine too
+  const h = setup(() => {});
+  h.ctx.getRunning = () => null;
+  assert.deepStrictEqual(restartToInstall(h.ctx), { ok: true });
+  assert.deepStrictEqual(h.calls, ['install restart=true', 'quit']);
+}
+
 console.log('All tests passed.');
