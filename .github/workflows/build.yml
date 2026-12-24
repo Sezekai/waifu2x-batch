@@ -65,6 +65,19 @@ jobs:
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\Waifu2x Batch" -Zip "Waifu2x-Batch-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "Waifu2x Batch.exe" -Prefix "W2X"
 
+      - name: Diagnose a failed update test
+        if: failure()
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP "update-test"
+          Get-ChildItem -Recurse -Depth 3 (Join-Path $t "Waifu2x Batch\.update") -ErrorAction SilentlyContinue | Select-Object -First 40 FullName | Format-Table -HideTableHeaders
+          $zip = Get-ChildItem "Waifu2x-Batch-v*-windows.zip" | Select-Object -First 1
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead($zip.FullName); $z.Entries | Select-Object -First 8 FullName | Format-Table -HideTableHeaders; ($z.Entries | Where-Object { $_.FullName -like '*app-info.json' }).FullName; $z.Dispose()
+          $out = Join-Path $env:RUNNER_TEMP "manual-unzip"
+          powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath '$($zip.FullName)' -DestinationPath '$out' -Force; 'exit ok'"
+          Get-ChildItem -Recurse -Depth 2 $out -ErrorAction SilentlyContinue | Select-Object -First 15 FullName | Format-Table -HideTableHeaders
+
       # Every push to main publishes the version in package.json as a release (v<version>).
       # Pushing a v* tag does the same. Re-running for the same version replaces its zip.
       - name: Publish release
