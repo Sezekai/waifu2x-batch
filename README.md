@@ -100,7 +100,7 @@ npm run dist      # builds the program folder, dist/win-unpacked
 
 - **Startup check:** `W2X_SMOKE=out.png npm start` opens the app, writes a screenshot and `out.log`, and exits with code 1 if the page script didn't start. CI runs it on the packaged exe before publishing.
 - **Builds:** every push to `main` builds on Windows and publishes `Waifu2x-Batch-v<version>-windows.zip` (holding `Waifu2x Batch\App\` with `app-info.json` and `apply-update.ps1`) as the GitHub release for the version in `package.json`, with `release-notes.md` as its notes. Update `release-notes.md` with each version.
-- **Updates** follow `updates/UPDATES.md` in `Sezekai/app-standards` (kit 1). `lib/app-updater.js`, `tools/updates/apply-update.ps1` and `tools/updates/test-update.ps1` are copied from the kit unchanged. Don't edit them here: change the kit, then copy again.
+- **Updates** follow `updates/UPDATES.md` in `Sezekai/app-standards` (kit 1.2). `lib/app-updater.js`, `tools/updates/apply-update.ps1` and `tools/updates/test-update.ps1` are copied from the kit unchanged. Don't edit them here: change the kit, then copy again.
 - **Update test hooks** (CI only): `--selftest-update` (pretends to be `W2X_PRETEND_VERSION`, reads releases from `W2X_UPDATE_API`), `--selftest-update-done`, and `W2X_DATA` for a separate data folder. `--quit` asks a running copy to close properly. CI runs `tools/updates/test-update.ps1` before publishing; if it fails, nothing is published.
 - **Design:** DESIGN.md is the design guideline for all the suite's apps. PRODUCT.md describes this app.
 - **Fonts:** bundled fonts are in `renderer/fonts` (SIL Open Font License, licences included).

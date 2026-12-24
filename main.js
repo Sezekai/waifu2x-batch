@@ -793,7 +793,7 @@ function registerIpc() {
 }
 
 /* =====================================================================================
-   updates (app-standards updates kit 1): in-app updates, Tether, --quit and the CI test hooks
+   updates (app-standards updates kit 1.2): in-app updates, Tether, --quit and the CI test hooks
    ===================================================================================== */
 const REPO = 'Sezekai/waifu2x-batch';
 const argv = process.argv.slice(1);

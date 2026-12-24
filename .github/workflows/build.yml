@@ -45,7 +45,7 @@ jobs:
           VER=$(node -p "require('./package.json').version")
           echo "version=$VER" >> "$GITHUB_OUTPUT"
 
-      # The release zip holds "Waifu2x Batch\App\" (app-standards updates kit 1): the program, the
+      # The release zip holds "Waifu2x Batch\App\" (app-standards updates kit 1.2): the program, the
       # swap script and app-info.json, which the in-app updater and Tether read.
       - name: Package
         shell: pwsh
@@ -64,22 +64,6 @@ jobs:
       - name: Test updating from inside the app, and --quit
         shell: pwsh
         run: ./tools/updates/test-update.ps1 -Package "package\Waifu2x Batch" -Zip "Waifu2x-Batch-v${{ steps.ver.outputs.version }}-windows.zip" -Version "${{ steps.ver.outputs.version }}" -Exe "Waifu2x Batch.exe" -Prefix "W2X"
-
-      - name: Diagnose a failed update test
-        if: failure()
-        shell: pwsh
-        run: |
-          $zip = (Get-ChildItem "Waifu2x-Batch-v*-windows.zip" | Select-Object -First 1).FullName
-          "PSModulePath here: $env:PSModulePath"
-          $js = @'
-          const { spawnSync } = require('child_process'); const fs = require('fs');
-          const run = (out, env) => { const r = spawnSync('powershell.exe', ['-NoProfile','-NonInteractive','-Command', `Expand-Archive -LiteralPath '${process.argv[2]}' -DestinationPath '${out}' -Force`], { windowsHide: true, env });
-            console.log(out, 'status', r.status, 'entries', fs.existsSync(out) ? fs.readdirSync(out).length : 'none', 'stderr:', String(r.stderr).slice(0, 600)); };
-          run(process.env.RUNNER_TEMP + '\\as-the-app', process.env);
-          const env2 = { ...process.env }; delete env2.PSModulePath; run(process.env.RUNNER_TEMP + '\\no-psmodulepath', env2);
-          '@
-          Set-Content -Path diag.js -Value $js
-          node diag.js $zip
 
       # Every push to main publishes the version in package.json as a release (v<version>).
       # Pushing a v* tag does the same. Re-running for the same version replaces its zip.
