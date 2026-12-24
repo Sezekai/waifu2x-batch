@@ -815,19 +815,29 @@ function makeUpdater(current, api) {
 
 // <exe> --selftest-update: the "old" copy in CI downloads this release from a local stand-in for GitHub
 // and installs it. <exe> --selftest-update-done: the new copy, started by apply-update.ps1, says it ran.
+function selftestLog(line) {
+  try {
+    const logs = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(logs, { recursive: true });
+    fs.appendFileSync(path.join(logs, 'update-selftest.log'), `Update self-test: ${line}\n`);
+  } catch (_) {}
+  console.log(line);
+}
 async function selftestUpdate() {
-  const upd = makeUpdater(process.env.W2X_PRETEND_VERSION || '0.0.1', process.env.W2X_UPDATE_API);
+  const upd = new AppUpdater({ appName: 'Waifu2x Batch', repo: REPO, current: process.env.W2X_PRETEND_VERSION || '0.0.1',
+    api: process.env.W2X_UPDATE_API, log: selftestLog });
+  selftestLog(`app folder ${upd.appFolder}, exe ${upd.exeName}`);
   let r;
   try {
     r = await upd.check();
-    if (!r.newer) { console.log(`selftest: ${r.version} is not newer`); return app.exit(2); }
-  } catch (e) { console.log('selftest check: ' + e.message); return app.exit(2); }
+    if (!r.newer) { selftestLog(`${r.version} is not newer`); return app.exit(2); }
+  } catch (e) { selftestLog('check failed: ' + e.message); return app.exit(2); }
   try {
     await upd.download(r, null);
-  } catch (e) { console.log('selftest download: ' + e.message); return app.exit(3); }
+  } catch (e) { selftestLog('download failed: ' + e.message); return app.exit(3); }
   try {
     upd.install({ restart: true, restartArgs: '--selftest-update-done' });
-  } catch (e) { console.log('selftest install: ' + e.message); return app.exit(4); }
+  } catch (e) { selftestLog('install failed: ' + e.message); return app.exit(4); }
   app.exit(0);
 }
 function selftestUpdateDone() {
